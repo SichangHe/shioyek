@@ -54,11 +54,33 @@ jobs:
       - name: Install Qt
         uses: jurplel/install-qt-action@v4
         with:
-          version: '6.7.2'
+          version: '6.7.3'
           modules: 'all'
           cache: true
       - name: Build
         run: MAKE_PARALLEL=$(sysctl -n hw.logicalcpu) SHIOYEK_ARCH=${{ matrix.arch }} ./build_mac.sh
+      - name: Launch the packaged app
+        run: |
+          mkdir mnt
+          hdiutil attach -quiet -nobrowse -readonly -mountpoint "$PWD/mnt" build/shioyek-mac-${{ matrix.arch }}.dmg
+          ditto mnt/shioyek.app launch/shioyek.app
+          hdiutil detach -quiet mnt
+          # Homebrew and the Qt install must not hide a library missing from the app
+          env -u DYLD_LIBRARY_PATH -u DYLD_FRAMEWORK_PATH -u QT_PLUGIN_PATH \
+            launch/shioyek.app/Contents/MacOS/shioyek "$PWD/tutorial.pdf" >launch.log 2>&1 &
+          pid=$!
+          sleep 25
+          screencapture -x launch.png || true
+          cat launch.log
+          kill -0 $pid
+          kill $pid
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: launch-check-${{ matrix.arch }}
+          path: |
+            launch.log
+            launch.png
       - uses: actions/upload-artifact@v4
         with:
           name: shioyek-mac-${{ matrix.arch }}
